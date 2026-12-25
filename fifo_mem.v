@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 module fifo_mem #(
     parameter DSIZE = 8,
     parameter ASIZE = 3
