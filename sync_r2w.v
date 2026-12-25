@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 module sync_r2w (
     input wire wclk,
     input wire wrst_n,
