@@ -1,3 +1,5 @@
+// Code your testbench here
+// or browse Examples
 `timescale 1ns/1ps
 
 module tb_async_fifo;
@@ -229,15 +231,24 @@ module tb_async_fifo;
 
         // TEST 6: POINTER WRAP-AROUND
 
+        // Wait for read pointer synchronization into write domain
+       wait (wfull == 0);  
+
         // Write 3 more data
+        $display("Before wrap writes: wbin=%b rbin=%b",
+         dut.wbin, dut.rbin);
         repeat (3) begin
             @(negedge wclk);
             winc = 1;
             wdata = wdata + 1;
+         $display("WRITE: winc=%b wfull=%b wbin=%b",
+         winc, wfull, dut.wbin);
         end
 
         @(negedge wclk);
         winc = 0;
+         $display("After wrap writes: wbin=%b wfull=%b",
+         dut.wbin, wfull);
 
         // Wait until new data reaches read domain
         wait (rempty == 0);
@@ -258,8 +269,6 @@ module tb_async_fifo;
 
       $display("DEBUG wbin = %b", dut.wbin);
       $display("DEBUG rbin = %b", dut.rbin);
-      $display("DEBUG wgray = %b", dut.wgray);
-      $display("DEBUG rgray = %b", dut.rgray);
       $display("DEBUG wfull = %b", wfull);
       $display("DEBUG rempty = %b", rempty);
 
@@ -671,26 +680,60 @@ end
 
 
     // RANDOM READ DRIVER
-      always @(negedge rclk) begin
-       if (random_mode) begin
-          if (!rempty)
-               rinc = 1;
-         else
-               rinc = 0;
+     integer read_div = 0;
+
+always @(negedge rclk) begin
+    if (random_mode) begin
+        read_div = read_div + 1;
+
+        if ((read_div % 40 == 0) && !rempty)
+            rinc = 1;
+        else
+            rinc = 0;
     end
 end
-
     // RANDOM WRITE MONITOR
     always @(posedge wclk) begin
 
         if (random_mode && winc && !wfull) begin
         $display("WRITE ACCEPTED: data=%h time=%0t", wdata, $time);
             expected_q.push_back(wdata);
+           
+            if (expected_q.size() > max_q)
+            max_q = expected_q.size();
+ 
             random_write_count = random_write_count + 1;
 
         end
 
     end
+
+         // RANDOM OVERFLOW TEST
+          initial begin
+    wait(random_mode == 1);
+    wait(wfull == 1);
+
+    $display("\nRANDOM OVERFLOW TEST");
+
+    @(negedge wclk);
+
+    random_write_done = 1;
+    winc = 0;
+
+    wdata = 8'hAA;
+    winc = 1;
+
+    @(posedge wclk);
+    #1;
+
+    if (wfull == 1)
+        $display("PASS: FIFO remains FULL after extra write");
+    else
+        $display("FAIL: FIFO full flag changed");
+
+    @(negedge wclk);
+    winc = 0;
+end
 
 
     // RANDOM READ MONITOR
@@ -745,12 +788,7 @@ always @(negedge rclk) begin
         empty_cycles = empty_cycles + 1;
 end
 
-    always @(negedge wclk) begin
-        if (random_mode) begin
-            if (expected_q.size() > max_q)
-                max_q = expected_q.size();
-        end
-    end
+   
 
     initial begin
     #1300;
